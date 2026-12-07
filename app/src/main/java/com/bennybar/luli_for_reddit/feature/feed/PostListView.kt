@@ -630,9 +630,9 @@ private fun FeedList(
             .collect { last ->
                 val ps = latestPosts
                 val postIndex = last - headerCount
-                // Mini cards only show small thumbnails; not worth warming.
+                // Mini and Dense cards only show small thumbnails; not worth warming.
                 val s = app.settings.value
-                if (s.postDisplay == PostDisplay.MINI) return@collect
+                if (s.postDisplay.sideThumbnail) return@collect
                 val loader = SingletonImageLoader.get(context)
                 for (p in ps.drop((postIndex + 1).coerceAtLeast(0)).take(8)) {
                     val url = feedImageUrl(p, s) ?: continue

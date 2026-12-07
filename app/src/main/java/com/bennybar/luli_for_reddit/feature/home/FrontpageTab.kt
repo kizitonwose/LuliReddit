@@ -566,7 +566,7 @@ private fun ToolbarPanel(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.primary,
                         )
-                        // Four to a row, so seven layouts keep readable labels (#284). One connected
+                        // Four to a row, so eight layouts keep readable labels (#284). One connected
                         // group (#357): only the group's own four corners are round, every inner
                         // corner small, rows as close as columns; a short last row fills the width.
                         val layoutRows = PostDisplay.entries.chunked(4)

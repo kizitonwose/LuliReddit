@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CalendarViewDay
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.UnfoldLess
+import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.runtime.Immutable
@@ -190,6 +191,8 @@ enum class PostDisplay(val label: String, val icon: ImageVector) {
     // #284, after Sync for Reddit: appended, as the setting is stored by index.
     COMPACT("Compact", Icons.Rounded.TableRows),
     COMPACT_CARDS("Compact cards", Icons.Outlined.ViewDay),
+    // After Relay for Reddit: appended, as the setting is stored by index.
+    DENSE_CARDS("Dense cards", Icons.Rounded.ViewStream),
     ;
 
     /** Both Calm layouts share the Calm post view and the ⋮-sheet read toggle. */
@@ -200,6 +203,9 @@ enum class PostDisplay(val label: String, val icon: ImageVector) {
 
     /** Shows the poster's picture, so it asks for posters' pictures (as Settings › Poster's picture). */
     val showsPosters: Boolean get() = this == COMPACT_CARDS
+
+    /** A small thumbnail beside the title, which Settings › Thumbnail on the left can move (#389). */
+    val sideThumbnail: Boolean get() = this == MINI || this == DENSE_CARDS
 }
 
 /** What a swipe on a post or comment does. Persisted by [key] (Flutter's enum name). */
@@ -266,7 +272,7 @@ data class Settings(
     val subredditIconsHidden: Boolean = false, // no community icon at all in posts' headers; the name moves left (#343)
     val postAvatars: Boolean = false, // the poster's picture on the subreddit icon (#270): one more request per page
     val postJoinButton: Boolean = true, // the post page's + / ✓ button to join or leave its community (#383)
-    val miniThumbLeft: Boolean = false, // Mini cards: the thumbnail on the left and slimmer buttons, like Sync (#389)
+    val miniThumbLeft: Boolean = false, // Mini cards: the thumbnail on the left and slimmer buttons, like Sync (#389); Dense cards: the thumbnail on the left
     val subredditPrefix: Boolean = true, // subreddit and user names show as "r/name" and "u/name" (else just "name", #97, #289); display only
     val sideBarUserPrefix: Boolean = true, // the side bar shows your name as "u/name" (else just "name", #167)
     val markReadOnScroll: Boolean = false, // a post scrolled past counts as read

@@ -735,12 +735,14 @@ fun SettingsList(
         }
         add(Entry("d:sub-layout", null) { previewable("d:sub-layout", "Layout") })
         // How posts look in feeds.
-        add(Entry("t:Post display", "Post display ${s.postDisplay.label} layout cards compact calm mini classic default") {
+        add(Entry("t:Post display", "Post display ${s.postDisplay.label} layout cards compact calm mini classic default dense relay") {
             InlineChoice("Post layout", null, PostDisplay.entries.map { Choice(it, it.label, it.icon) }, s.postDisplay, onSelect = ctrl::setPostDisplay)
         })
-        // Mini cards only (#389): the thumbnail leads, and the buttons slim down, as in Sync.
-        if (s.postDisplay == PostDisplay.MINI) switch(
-            "Thumbnail on the left", "Mini cards: the picture before the title, and smaller buttons",
+        // Mini and Dense cards, which have a small thumbnail beside the title (#389): it leads.
+        // On Mini cards the buttons slim down too, as in Sync. One switch for both.
+        if (s.postDisplay.sideThumbnail) switch(
+            "Thumbnail on the left",
+            if (s.postDisplay == PostDisplay.MINI) "Mini cards: the picture before the title, and smaller buttons" else "Dense cards: the picture before the title",
             Icons.AutoMirrored.Rounded.ViewList, s.miniThumbLeft, ctrl::setMiniThumbLeft,
         )
         // How round posts' cards and media are (#283).

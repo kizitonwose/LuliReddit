@@ -277,6 +277,9 @@ internal class PostActions(val post: Post, val nav: AppNavigator) {
 
     fun more() = showPostActionsSheet(post)
 
+    /** The menu from a card with no vote or save buttons (Dense cards' long-press): the sheet offers them too. */
+    fun moreWithVotes() = showPostActionsSheet(post, votes = true)
+
     fun toggleRead(seen: Boolean) {
         if (seen) app.history.removeViewed(post.id) else app.history.markViewed(post)
     }
@@ -396,7 +399,7 @@ fun rememberSeen(postId: String): State<Boolean> {
     return flow.collectAsState(initial = app.history.contains(postId))
 }
 
-/** A post in a feed, in the layout chosen in Settings (Default / Cards / Mini cards / Calm / Calm cards). */
+/** A post in a feed, in the layout chosen in Settings (Classic / Cards / Mini cards / Calm / Calm cards / Compact / Compact cards / Dense cards). */
 @Composable
 fun PostCard(listed: Post, modifier: Modifier = Modifier, swipeOverride: Pair<SwipeSpec?, SwipeSpec?>? = null) {
     val post = rememberCrosspost(listed)
@@ -473,6 +476,7 @@ fun PostCard(listed: Post, modifier: Modifier = Modifier, swipeOverride: Pair<Sw
                     PostDisplay.CALM_CARDS -> CalmCardsCard(post, actions, settings, dim, glow)
                     PostDisplay.COMPACT -> CompactCard(post, actions, settings, dim, glow)
                     PostDisplay.COMPACT_CARDS -> CompactCardsCard(post, actions, settings, dim, glow)
+                    PostDisplay.DENSE_CARDS -> DenseCard(post, actions, settings, dim, glow)
                 }
             }
         }
@@ -2215,6 +2219,123 @@ private fun SquareAction(icon: ImageVector, label: String, tint: Color, onClick:
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(18.dp), tint = tint) }
+}
+
+// ------------------------------------------------------------ Dense cards
+
+private val DenseThumb = 80.dp
+private val NoDenseFlair = AnnotatedString("") to emptyMap<String, InlineTextContent>()
+
+/**
+ * "Dense cards" (after Relay for Reddit): Ilay's card with Relay's tighter arrangement and
+ * no row of buttons. The score leads "u/author · r/sub", the title follows, and one line of
+ * comments · domain · time · flair closes it, a square thumbnail centred beside it all: on the
+ * right, or on the left with Settings › Thumbnail on the left (as Mini cards, #389). Swipes vote;
+ * a long-press opens the post's menu, with the votes and save first (no ⋮ on the card), Mark
+ * read as for Calm and Compact, and Tune For You at its end (For You's banner keeps its Tune).
+ * No text preview or poll, as Mini cards: the title is the post here.
+ */
+@Composable
+private fun DenseCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow: Color?) {
+    val thumb = p.type != PostType.SELF
+    val left = thumb && s.miniThumbLeft
+    BloomCard(dim, onClick = a::openDetail, onLongClick = a::moreWithVotes, shape = RoundedCornerShape(corner(28.dp)), glow = glow) {
+        // The thumbnail is centred on the card's height; the text keeps to the top.
+        Row(Modifier.padding(start = if (left) 14.dp else 16.dp, top = 12.dp, end = if (thumb && !left) 14.dp else 16.dp, bottom = 12.dp)) {
+            if (left) {
+                Box(Modifier.align(Alignment.CenterVertically)) { Thumb(p, a, s, DenseThumb) }
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                DenseHeader(p, a, s)
+                ScaledText(TextKind.TITLE) { Text(
+                    p.title,
+                    Modifier.readDim(),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = postTitleWeight(s.postTitleWeight, FontWeight.Bold), lineHeight = TitleLineHeight),
+                ) }
+                CrosspostLine(p)
+                ReminderLine(p)
+                DenseMeta(p, s)
+            }
+            if (thumb && !left) {
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.align(Alignment.CenterVertically)) { Thumb(p, a, s, DenseThumb) }
+            }
+        }
+    }
+}
+
+/** "210  u/author · r/sub  📌": the score first, in your vote's colour once you've voted. */
+@Composable
+private fun DenseHeader(p: Post, a: PostActions, s: Settings) {
+    val cs = MaterialTheme.colorScheme
+    val votes = LocalVoteColors.current
+    val live = rememberCalmLive(p)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            compactNumber(live.score),
+            Modifier.alignByBaseline(),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+            color = when (live.likes) {
+                true -> votes.up
+                false -> votes.down
+                null -> cs.onSurface
+            },
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(8.dp))
+        val tint = userColor(p.author)
+        val names = remember(p.id, cs, s.subredditPrefix, tint) {
+            // u/author opens the profile and r/sub the community; the rest of the line, the post.
+            val plain = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.None))
+            buildAnnotatedString {
+                withLink(LinkAnnotation.Clickable("author", plain) { a.openAuthor() }) { appendName(userName(p.author, s.subredditPrefix), tint) }
+                append("  ·  ") // the other cards' headers' dot
+                withLink(LinkAnnotation.Clickable("sub", plain) { a.openSubreddit() }) {
+                    append(subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, s.subredditPrefix))
+                }
+            }
+        }
+        // 12sp, as the meta line under the title; the poster and sub alike, plain: the score and title lead.
+        Text(
+            names, Modifier.weight(1f).alignByBaseline(),
+            // A coloured poster's name on its pill (#407), as on the other cards.
+            inlineContent = namePillContent(userName(p.author, s.subredditPrefix), tint, 12.sp, onClick = a::openAuthor),
+            fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        CompactTags(p)
+    }
+}
+
+/** "7 comments · i.redd.it · 4h · Flair": the flair, its emoji drawn in, ends the line (Settings › Post flair). */
+@Composable
+private fun DenseMeta(p: Post, s: Settings) {
+    val cs = MaterialTheme.colorScheme
+    val live = rememberCalmLive(p)
+    val flair = p.linkFlair.takeIf { s.postFlairs }
+    val (flairText, emoji) = if (flair != null) rememberFlairText(flair) else NoDenseFlair
+    val n = live.numComments
+    val text = remember(p.id, n, flairText, cs) {
+        buildAnnotatedString {
+            append("${compactNumber(n)} ${if (n == 1) "comment" else "comments"}")
+            if (p.type != PostType.SELF && p.domain.isNotEmpty() && !p.domain.startsWith("self.")) append(" · ${p.domain}")
+            append(" · ${timeAgo(p.createdUtc)}")
+            if (flairText.isNotEmpty()) {
+                append(" · ")
+                withStyle(SpanStyle(color = cs.secondary)) { append(flairText) }
+            }
+        }
+    }
+    Text(
+        text,
+        Modifier.padding(top = 4.dp),
+        fontSize = 12.sp,
+        color = cs.onSurfaceVariant,
+        inlineContent = emoji,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** A round vote button: filled with the vote colour when it's yours, as the vote swipe does (#93). */

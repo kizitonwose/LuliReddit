@@ -6,6 +6,11 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import com.bennybar.luli_for_reddit.feature.feed.MenuGroup
 import com.bennybar.luli_for_reddit.feature.feed.MenuGroupScope
 import com.bennybar.luli_for_reddit.feature.feed.MenuLabel
+import com.bennybar.luli_for_reddit.feature.feed.PostActions
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material3.LocalContentColor
 import com.bennybar.luli_for_reddit.ui.Loading
 import com.bennybar.luli_for_reddit.feature.feed.showAddToCustomFeed
@@ -466,13 +471,14 @@ private fun <T> ComposeSheet(
  * block, crosspost, open in browser, mod actions, Tune For You.
  */
 /** [onComment]: the thread's, which puts "New comment" first (#225). */
-fun showPostActionsSheet(post: Post, onComment: (() -> Unit)? = null, onSort: (suspend () -> Unit)? = null) {
-    Overlays.launch { done -> PostActionsSheet(post, onComment, onSort, done) }
+/** [votes]: from a card with no vote or save buttons of its own (Dense cards), the sheet offers them first. */
+fun showPostActionsSheet(post: Post, onComment: (() -> Unit)? = null, onSort: (suspend () -> Unit)? = null, votes: Boolean = false) {
+    Overlays.launch { done -> PostActionsSheet(post, onComment, onSort, votes, done) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (suspend () -> Unit)?, done: () -> Unit) {
+private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (suspend () -> Unit)?, votes: Boolean, done: () -> Unit) {
     // Subscribed: Reddit's list can arrive while the sheet is open.
     val showFewerIds by app.forYou.redditHome.showFewerIds.collectAsStateWithLifecycle()
     val sheet = rememberModalBottomSheetState()
@@ -508,6 +514,23 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
             if (onComment != null || onSort != null) MenuGroup {
                 if (onComment != null) act(NewCommentIconOutlined, "New comment") { onComment() }
                 if (onSort != null) act(Icons.AutoMirrored.Rounded.Sort, "Sort comments") { onSort() }
+            }
+            // Dense cards' long-press: the votes and save their card has no buttons for. Yours is a tinted
+            // pill (null otherwise: toggles, not one choice), and picking it again takes it back.
+            if (votes) {
+                val ov = app.postOverrides.effective(post)
+                val actions = PostActions(post, app.navigator)
+                MenuGroup {
+                    item(if (ov.likes == true) "Remove upvote" else "Upvote", Icons.Rounded.ArrowUpward, selected = (ov.likes == true).takeIf { it }) {
+                        pick { actions.vote(1) }
+                    }
+                    item(if (ov.likes == false) "Remove downvote" else "Downvote", Icons.Rounded.ArrowDownward, selected = (ov.likes == false).takeIf { it }) {
+                        pick { actions.vote(-1) }
+                    }
+                    item(if (ov.saved) "Unsave" else "Save", if (ov.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, selected = ov.saved.takeIf { it }) {
+                        pick { actions.toggleSave() }
+                    }
+                }
             }
             MenuGroup {
                 act(Icons.Outlined.Share, "Share link") {
