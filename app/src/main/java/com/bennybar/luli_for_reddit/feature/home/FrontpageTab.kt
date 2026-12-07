@@ -1,6 +1,15 @@
 package com.bennybar.luli_for_reddit.feature.home
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material3.Switch
+import com.bennybar.luli_for_reddit.ui.switchThumb
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.bennybar.luli_for_reddit.ui.pressMorphCorner
@@ -609,6 +618,31 @@ private fun ToolbarPanel(
                             }
                         }
                         } }
+                        // Mini and Dense cards: Settings › Thumbnail on the left, here too, under the
+                        // layouts it moves the picture in. It slides in and out as one is picked.
+                        AnimatedVisibility(
+                            settings.postDisplay.sideThumbnail,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            val on = settings.miniThumbLeft
+                            Row(
+                                Modifier
+                                    .padding(top = 8.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(cs.surfaceContainerHighest)
+                                    .toggleable(value = on, role = Role.Switch) { app.settings.setMiniThumbLeft(it) }
+                                    .padding(start = 14.dp, end = 12.dp)
+                                    .height(56.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ViewList, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
+                                Spacer(Modifier.width(12.dp))
+                                Text("Thumbnail on the left", Modifier.weight(1f), fontSize = 15.sp, color = cs.onSurface)
+                                Switch(thumbContent = switchThumb(on), checked = on, onCheckedChange = null)
+                            }
+                        }
                     }
                     TopBarMenuItem.AUTOPLAY ->
                         PanelSwitch(row[0].icon, row[0].label, settings.autoplayMedia, corners(0)) { app.settings.setAutoplayMedia(it) }
