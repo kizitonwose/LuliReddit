@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** `postDisplay` is stored by index: the Compact layouts (#284) come after the old ones. */
+/** `postDisplay` is stored by index: the Compact layouts (#284), then Dense cards, come after the old ones. */
 class PostDisplayTest {
     @Test
     fun `stored layouts keep their meaning`() {
@@ -15,6 +15,7 @@ class PostDisplayTest {
         )
         assertEquals(PostDisplay.COMPACT, PostDisplay.entries[5])
         assertEquals(PostDisplay.COMPACT_CARDS, PostDisplay.entries[6])
+        assertEquals(PostDisplay.DENSE_CARDS, PostDisplay.entries[7])
     }
 
     @Test
@@ -26,5 +27,15 @@ class PostDisplayTest {
         assertTrue(PostDisplay.COMPACT_CARDS.showsPosters)
         assertFalse(PostDisplay.COMPACT.showsPosters)
         assertFalse(PostDisplay.COMPACT.isCalm)
+    }
+
+    @Test
+    fun `dense cards have mark read in the sheet and share Mini cards' thumbnail switch`() {
+        assertFalse(PostDisplay.DENSE_CARDS.readToggleOnCard)
+        assertFalse(PostDisplay.DENSE_CARDS.isCalm)
+        assertFalse(PostDisplay.DENSE_CARDS.showsPosters)
+        assertTrue(PostDisplay.DENSE_CARDS.sideThumbnail)
+        assertTrue(PostDisplay.MINI.sideThumbnail)
+        assertFalse(PostDisplay.COMPACT.sideThumbnail)
     }
 }
