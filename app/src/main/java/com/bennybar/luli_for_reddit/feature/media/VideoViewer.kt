@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +58,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -76,6 +78,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -236,6 +239,8 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
     var aspect by remember { mutableFloatStateOf(0f) }
     // Settings › Open videos without controls (#365): just the video until a tap.
     var controls by remember { mutableStateOf(!app.settings.value.viewerControlsHidden) }
+    // Settings › Video controls at the bottom: play and skip under the scrubber, not over the video.
+    val bottomControls = remember { app.settings.value.viewerControlsBottom }
     var hideTick by remember { mutableIntStateOf(0) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
@@ -476,61 +481,98 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
 
         // Playback controls overlay (tap the video to show/hide).
         if (err == null && ready && controlsAlpha > 0.01f) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha * progress() }.background(Color.Black.copy(alpha = 0.26f))) {
-                Row(
-                    Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircleBtn(Icons.Rounded.Replay10, "Back 10 seconds") { seekBy(-10) }
-                    CircleBtn(
-                        if (ended) Icons.Rounded.Replay else if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        if (ended) "Replay" else "Play/pause",
-                        big = true,
-                    ) {
-                        // At the end (Loop videos off), from the start again.
-                        if (ended) player.seekTo(0)
-                        if (player.isPlaying) player.pause() else player.play()
-                        hideTick++
-                    }
-                    CircleBtn(Icons.Rounded.Forward10, "Forward 10 seconds") { seekBy(10) }
+            val playIcon = if (ended) Icons.Rounded.Replay else if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
+            val playLabel = if (ended) "Replay" else "Play/pause"
+            val playPause: () -> Unit = {
+                // At the end (Loop videos off), from the start again.
+                if (ended) player.seekTo(0)
+                if (player.isPlaying) player.pause() else player.play()
+                hideTick++
+            }
+            val speedAndMute: @Composable () -> Unit = {
+                SpeedButton(speed, onOpenChange = { speedMenu = it }) {
+                    speed = it
+                    player.setPlaybackSpeed(it)
+                    hideTick++
                 }
-                // Bottom: time + draggable scrubber.
-                Row(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(videoTime(position), color = Color.White, fontSize = 12.sp)
-                    Scrubber(
-                        position = position,
-                        duration = duration,
-                        buffered = buffered,
-                        onSeek = { ms ->
-                            player.seekTo(ms)
-                            position = ms
-                            hideTick++
-                        },
-                        modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                IconButton(onClick = {
+                    muted = !muted
+                    hideTick++
+                }) {
+                    Icon(
+                        if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        if (muted) "Unmute" else "Mute",
+                        tint = Color.White,
                     )
-                    Text(videoTime(duration), color = Color.White, fontSize = 12.sp)
-                    Spacer(Modifier.width(4.dp))
-                    SpeedButton(speed, onOpenChange = { speedMenu = it }) {
-                        speed = it
-                        player.setPlaybackSpeed(it)
+                }
+            }
+            val scrubber: @Composable RowScope.() -> Unit = {
+                Text(videoTime(position), color = Color.White, fontSize = 12.sp)
+                Scrubber(
+                    position = position,
+                    duration = duration,
+                    buffered = buffered,
+                    onSeek = { ms ->
+                        player.seekTo(ms)
+                        position = ms
                         hideTick++
+                    },
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                )
+                Text(videoTime(duration), color = Color.White, fontSize = 12.sp)
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = controlsAlpha * progress() }
+                    // At the bottom nothing sits over the picture, so it isn't dimmed.
+                    .then(if (bottomControls) Modifier else Modifier.background(Color.Black.copy(alpha = 0.26f))),
+            ) {
+                if (bottomControls) {
+                    // Settings › Video controls at the bottom: the scrubber, and under it play
+                    // and skip, then speed and mute, on a fade like the top bar's.
+                    Column(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color(0x00000000), Color(0x99000000))))
+                            .navigationBarsPadding()
+                            // 4 + an icon button's 12 dp inset lines the icons up with the times.
+                            .padding(start = 4.dp, top = 40.dp, end = 4.dp, bottom = 12.dp),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, content = scrubber)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val white = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
+                            IconButton(onClick = { seekBy(-10) }, colors = white) { Icon(Icons.Rounded.Replay10, "Back 10 seconds") }
+                            IconButton(onClick = playPause, Modifier.size(56.dp), colors = white) {
+                                Icon(playIcon, playLabel, Modifier.size(36.dp))
+                            }
+                            IconButton(onClick = { seekBy(10) }, colors = white) { Icon(Icons.Rounded.Forward10, "Forward 10 seconds") }
+                            Spacer(Modifier.weight(1f))
+                            speedAndMute()
+                        }
                     }
-                    IconButton(onClick = {
-                        muted = !muted
-                        hideTick++
-                    }) {
-                        Icon(
-                            if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                            if (muted) "Unmute" else "Mute",
-                            tint = Color.White,
-                        )
+                } else {
+                    Row(
+                        Modifier.align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircleBtn(Icons.Rounded.Replay10, "Back 10 seconds") { seekBy(-10) }
+                        CircleBtn(playIcon, playLabel, big = true, onTap = playPause)
+                        CircleBtn(Icons.Rounded.Forward10, "Forward 10 seconds") { seekBy(10) }
+                    }
+                    // Bottom: time + draggable scrubber.
+                    Row(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        scrubber()
+                        Spacer(Modifier.width(4.dp))
+                        speedAndMute()
                     }
                 }
             }

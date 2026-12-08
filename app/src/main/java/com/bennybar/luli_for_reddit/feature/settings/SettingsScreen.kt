@@ -97,6 +97,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
@@ -1231,6 +1232,10 @@ fun SettingsList(
         switch(
             "Open videos without controls", "Full-screen videos open showing just the video; tap it for the controls",
             Icons.Rounded.Fullscreen, s.viewerControlsHidden, ctrl::setViewerControlsHidden,
+        )
+        switch(
+            "Video controls at the bottom", "Full-screen videos keep play, pause and skip under the scrubber, not over the middle of the video",
+            Icons.Rounded.VerticalAlignBottom, s.viewerControlsBottom, ctrl::setViewerControlsBottom,
         )
         switch(
             "Loop videos", "Full-screen videos start over at the end. Off: they stop, with a replay button. GIFs always loop",
