@@ -9,4 +9,9 @@ class VideoControlsSettingTest {
     fun `controls show by default`() {
         assertFalse(Settings().viewerControlsHidden)
     }
+
+    @Test
+    fun `play and skip stay over the middle by default`() {
+        assertFalse(Settings().viewerControlsBottom)
+    }
 }
