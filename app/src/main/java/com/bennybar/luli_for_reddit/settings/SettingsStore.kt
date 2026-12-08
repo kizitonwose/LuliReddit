@@ -139,6 +139,7 @@ class SettingsStore(private val p: Prefs) {
             viewerMuted = b("viewerMuted", d.viewerMuted),
             browseMediaKind = idx(BrowseMediaKind.entries.toTypedArray(), "browseMediaKind", d.browseMediaKind),
             viewerControlsHidden = b("viewerControlsHidden", d.viewerControlsHidden),
+            viewerControlsBottom = b("viewerControlsBottom", d.viewerControlsBottom),
             loopVideos = b("loopVideos", d.loopVideos),
             feedGalleryCarousel = b("feedGalleryCarousel", d.feedGalleryCarousel),
             showApiUsage = b("showApiUsage", d.showApiUsage),
@@ -394,6 +395,7 @@ class SettingsStore(private val p: Prefs) {
     fun setViewerMuted(v: Boolean) { p.setBool("viewerMuted", v); set { it.copy(viewerMuted = v) } }
     fun setBrowseMediaKind(v: BrowseMediaKind) { p.setInt("browseMediaKind", v.ordinal); set { it.copy(browseMediaKind = v) } }
     fun setViewerControlsHidden(v: Boolean) { p.setBool("viewerControlsHidden", v); set { it.copy(viewerControlsHidden = v) } }
+    fun setViewerControlsBottom(v: Boolean) { p.setBool("viewerControlsBottom", v); set { it.copy(viewerControlsBottom = v) } }
     fun setLoopVideos(v: Boolean) { p.setBool("loopVideos", v); set { it.copy(loopVideos = v) } }
     fun setFeedGalleryCarousel(v: Boolean) { p.setBool("feedGalleryCarousel", v); set { it.copy(feedGalleryCarousel = v) } }
     fun setShowApiUsage(v: Boolean) { p.setBool("showApiUsage", v); set { it.copy(showApiUsage = v) } }
