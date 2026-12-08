@@ -10,6 +10,7 @@ import com.bennybar.luli_for_reddit.ui.watchPress
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
@@ -91,6 +92,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.settings.ThemeMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.text.style.TextOverflow
+import com.bennybar.luli_for_reddit.settings.PostDisplay
+import com.bennybar.luli_for_reddit.settings.Settings
 import com.bennybar.luli_for_reddit.settings.TopBarMenuItem
 import com.bennybar.luli_for_reddit.ui.switchThumb
 import kotlin.math.roundToInt
@@ -278,12 +287,16 @@ fun showTopPanel(panel: @Composable (close: (then: () -> Unit) -> Unit) -> Unit)
 /** A button in a [showTopPanel] menu; [half]: a short one, which shares its row with the next short one (#152). */
 class MenuAction(val icon: ImageVector, val label: String, val half: Boolean = false, val onClick: () -> Unit)
 
+/** Home's panel rows a community's ⋯ shows after its own buttons (see [showBarMenu]). */
+private val PanelQuickSwitches = setOf(TopBarMenuItem.LAYOUT, TopBarMenuItem.DARK_MODE, TopBarMenuItem.HIDE_READ)
+
 /**
  * A top bar's ⋯ menu (#112): its [actions] in the Expandable top bar's panel,
  * one a row (two short ones side by side), connected segments 3dp apart.
  * [quickSwitches]: Home's Dark mode and Hide read posts after them (#370, #380), which
  * change the setting without closing the menu; only those shown in Settings → Top bar
- * menu, in its order, as Home's panel has them (#398).
+ * menu, in its order, as Home's panel has them (#398); Layout too, with its Thumbnail on
+ * the left, so a community's layout can change without going back Home.
  */
 fun showBarMenu(actions: List<MenuAction>, quickSwitches: Boolean = false) = showTopPanel { close ->
     val rows = mutableListOf<MutableList<MenuAction>>()
@@ -293,7 +306,7 @@ fun showBarMenu(actions: List<MenuAction>, quickSwitches: Boolean = false) = sho
     }
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val switches = if (!quickSwitches) emptyList() else settings.topBarMenu(settings.topBarMode)
-        .filter { it.shown && (it.item == TopBarMenuItem.DARK_MODE || it.item == TopBarMenuItem.HIDE_READ) }
+        .filter { it.shown && it.item in PanelQuickSwitches }
         .map { it.item }
     val count = rows.size + switches.size
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 8.dp) {
@@ -319,6 +332,7 @@ fun showBarMenu(actions: List<MenuAction>, quickSwitches: Boolean = false) = sho
                 val corners = PanelCorners.row(top = if (r == 0) PanelOuter else PanelInner, bottom = if (r == count - 1) PanelOuter else PanelInner)
                 when (item) {
                     TopBarMenuItem.DARK_MODE -> PanelThemeChoice(settings.themeMode, corners)
+                    TopBarMenuItem.LAYOUT -> PanelLayoutChoice(settings, corners)
                     else ->
                         PanelSwitch(item.icon, item.label, settings.hideReadPosts, corners) { app.settings.setHideReadPosts(it) }
                 }
@@ -374,6 +388,97 @@ fun PanelSwitch(icon: ImageVector, label: String, on: Boolean, corners: PanelCor
         Spacer(Modifier.width(14.dp))
         Text(label, Modifier.weight(1f), fontSize = 16.sp)
         Switch(thumbContent = switchThumb(on), checked = on, onCheckedChange = null)
+    }
+}
+
+/**
+ * The menu panel's Layout: every post layout to pick and, under Mini and Dense cards, their
+ * Thumbnail on the left. Home's panel and a community's ⋯ (its quick switches) share it.
+ */
+@Composable
+fun PanelLayoutChoice(settings: Settings, corners: PanelCorners) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainerHigh, corners.shape())
+            .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+    ) {
+        Text(
+            "Layout",
+            Modifier.padding(start = 6.dp, top = 12.dp, bottom = 8.dp),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.primary,
+        )
+        // Four to a row, so eight layouts keep readable labels (#284). One connected
+        // group (#357): only the group's own four corners are round, every inner
+        // corner small, rows as close as columns; a short last row fills the width.
+        val layoutRows = PostDisplay.entries.chunked(4)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { layoutRows.forEachIndexed { r, all ->
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            all.forEachIndexed { i, d ->
+                val firstRow = r == 0
+                val lastRow = r == layoutRows.lastIndex
+                val outer = 20.dp
+                val on = d == settings.postDisplay
+                // The pick morphs into a pill in the side bar's selected colour (#399), as
+                // the menus' picks do; pressed, a layout's inner corners round out.
+                val press = remember { MutableInteractionSource() }
+                val inner = pressMorphCorner(press, rest = PanelInner, pressed = outer)
+                val pill = 28.dp
+                fun corner(edge: Boolean) = if (on) pill else if (edge) outer else inner
+                val ts by animateDpAsState(corner(firstRow && i == 0), label = "layoutTs")
+                val te by animateDpAsState(corner(firstRow && i == all.lastIndex), label = "layoutTe")
+                val bs by animateDpAsState(corner(lastRow && i == 0), label = "layoutBs")
+                val be by animateDpAsState(corner(lastRow && i == all.lastIndex), label = "layoutBe")
+                val bg by animateColorAsState(if (on) cs.secondaryContainer else cs.surfaceContainerHighest, label = "layoutBg")
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .height(76.dp)
+                        .watchPress(press)
+                        .clip(RoundedCornerShape(topStart = ts, topEnd = te, bottomEnd = be, bottomStart = bs))
+                        .background(bg)
+                        // Pick-one for screen readers: "Calm, selected".
+                        .selectable(selected = on, role = Role.RadioButton) { app.settings.setPostDisplay(d) }
+                        .padding(horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    val fg = if (on) cs.onSecondaryContainer else cs.onSurface
+                    Icon(d.icon, null, Modifier.size(22.dp), tint = fg)
+                    Spacer(Modifier.height(6.dp))
+                    Text(d.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        } }
+        // Mini and Dense cards: Settings › Thumbnail on the left, here too, under the
+        // layouts it moves the picture in. It slides in and out as one is picked.
+        AnimatedVisibility(
+            settings.postDisplay.sideThumbnail,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            val on = settings.miniThumbLeft
+            Row(
+                Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(cs.surfaceContainerHighest)
+                    .toggleable(value = on, role = Role.Switch) { app.settings.setMiniThumbLeft(it) }
+                    .padding(start = 14.dp, end = 12.dp)
+                    .height(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ViewList, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Text("Thumbnail on the left", Modifier.weight(1f), fontSize = 15.sp, color = cs.onSurface)
+                Switch(thumbContent = switchThumb(on), checked = on, onCheckedChange = null)
+            }
+        }
     }
 }
 

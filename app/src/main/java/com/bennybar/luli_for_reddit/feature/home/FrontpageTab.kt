@@ -1,20 +1,9 @@
 package com.bennybar.luli_for_reddit.feature.home
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material3.Switch
-import com.bennybar.luli_for_reddit.ui.switchThumb
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.bennybar.luli_for_reddit.ui.pressMorphCorner
 import com.bennybar.luli_for_reddit.ui.watchPress
 import com.bennybar.luli_for_reddit.feature.feed.pressedPanelShape
+import com.bennybar.luli_for_reddit.feature.feed.PanelLayoutChoice
 import com.bennybar.luli_for_reddit.feature.feed.PanelThemeChoice
 import com.bennybar.luli_for_reddit.feature.feed.PanelCorners
 import com.bennybar.luli_for_reddit.feature.feed.PanelSwitch
@@ -62,7 +51,6 @@ import com.bennybar.luli_for_reddit.feature.feed.PanelButton
 import com.bennybar.luli_for_reddit.feature.feed.PanelOuter
 import com.bennybar.luli_for_reddit.feature.feed.PanelInner
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material3.Surface
@@ -124,7 +112,6 @@ import com.bennybar.luli_for_reddit.nav.Route
 import com.bennybar.luli_for_reddit.nav.searchMorphSource
 import com.bennybar.luli_for_reddit.nav.searchMorphSourceText
 import androidx.compose.foundation.layout.RowScope
-import com.bennybar.luli_for_reddit.settings.PostDisplay
 import com.bennybar.luli_for_reddit.settings.TopBarMode
 import com.bennybar.luli_for_reddit.settings.TopBarMenuItem
 import com.bennybar.luli_for_reddit.settings.topBarMenu
@@ -562,88 +549,7 @@ private fun ToolbarPanel(
                     // The feed's images and videos, full screen, one after another (#103).
                     TopBarMenuItem.BROWSE_MEDIA ->
                         PanelButton(Icons.Outlined.VideoLibrary, "Browse media", Modifier.fillMaxWidth(), onBrowseMedia ?: {}, corners(0))
-                    TopBarMenuItem.LAYOUT -> Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(seg, corners(0).shape())
-                            .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-                    ) {
-                        Text(
-                            "Layout",
-                            Modifier.padding(start = 6.dp, top = 12.dp, bottom = 8.dp),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.primary,
-                        )
-                        // Four to a row, so eight layouts keep readable labels (#284). One connected
-                        // group (#357): only the group's own four corners are round, every inner
-                        // corner small, rows as close as columns; a short last row fills the width.
-                        val layoutRows = PostDisplay.entries.chunked(4)
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { layoutRows.forEachIndexed { r, all ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            all.forEachIndexed { i, d ->
-                                val firstRow = r == 0
-                                val lastRow = r == layoutRows.lastIndex
-                                val outer = 20.dp
-                                val on = d == settings.postDisplay
-                                // The pick morphs into a pill in the side bar's selected colour (#399), as
-                                // the menus' picks do; pressed, a layout's inner corners round out.
-                                val press = remember { MutableInteractionSource() }
-                                val inner = pressMorphCorner(press, rest = PanelInner, pressed = outer)
-                                val pill = 28.dp
-                                fun corner(edge: Boolean) = if (on) pill else if (edge) outer else inner
-                                val ts by animateDpAsState(corner(firstRow && i == 0), label = "layoutTs")
-                                val te by animateDpAsState(corner(firstRow && i == all.lastIndex), label = "layoutTe")
-                                val bs by animateDpAsState(corner(lastRow && i == 0), label = "layoutBs")
-                                val be by animateDpAsState(corner(lastRow && i == all.lastIndex), label = "layoutBe")
-                                val bg by animateColorAsState(if (on) cs.secondaryContainer else cs.surfaceContainerHighest, label = "layoutBg")
-                                Column(
-                                    Modifier
-                                        .weight(1f)
-                                        .height(76.dp)
-                                        .watchPress(press)
-                                        .clip(RoundedCornerShape(topStart = ts, topEnd = te, bottomEnd = be, bottomStart = bs))
-                                        .background(bg)
-                                        // Pick-one for screen readers: "Calm, selected".
-                                        .selectable(selected = on, role = Role.RadioButton) { app.settings.setPostDisplay(d) }
-                                        .padding(horizontal = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    val fg = if (on) cs.onSecondaryContainer else cs.onSurface
-                                    Icon(d.icon, null, Modifier.size(22.dp), tint = fg)
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(d.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                        } }
-                        // Mini and Dense cards: Settings › Thumbnail on the left, here too, under the
-                        // layouts it moves the picture in. It slides in and out as one is picked.
-                        AnimatedVisibility(
-                            settings.postDisplay.sideThumbnail,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            val on = settings.miniThumbLeft
-                            Row(
-                                Modifier
-                                    .padding(top = 8.dp)
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(cs.surfaceContainerHighest)
-                                    .toggleable(value = on, role = Role.Switch) { app.settings.setMiniThumbLeft(it) }
-                                    .padding(start = 14.dp, end = 12.dp)
-                                    .height(56.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.ViewList, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
-                                Spacer(Modifier.width(12.dp))
-                                Text("Thumbnail on the left", Modifier.weight(1f), fontSize = 15.sp, color = cs.onSurface)
-                                Switch(thumbContent = switchThumb(on), checked = on, onCheckedChange = null)
-                            }
-                        }
-                    }
+                    TopBarMenuItem.LAYOUT -> PanelLayoutChoice(settings, corners(0))
                     TopBarMenuItem.AUTOPLAY ->
                         PanelSwitch(row[0].icon, row[0].label, settings.autoplayMedia, corners(0)) { app.settings.setAutoplayMedia(it) }
                     // System, Light or Dark (#370, #399).
