@@ -141,6 +141,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -706,9 +707,12 @@ private fun BannerMedia(p: Post, a: PostActions, s: Settings, height: Dp) {
     }
 }
 
-/** Small square thumbnail for the mini layout. */
+/**
+ * Small square thumbnail for the mini layout. [badge] (Dense cards): what the post is, in a
+ * tab in the bottom corner, as Relay's thumbnails, instead of the play mark over videos.
+ */
 @Composable
-private fun Thumb(p: Post, a: PostActions, s: Settings, size: Dp) {
+private fun Thumb(p: Post, a: PostActions, s: Settings, size: Dp, badge: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val url = cardImg(p, s) ?: p.gallery.firstOrNull()?.url ?: p.thumbnailUrl
     val blur = blurOf(p, s)
@@ -739,6 +743,8 @@ private fun Thumb(p: Post, a: PostActions, s: Settings, size: Dp) {
             Icon(
                 when {
                     blur -> Icons.Rounded.VisibilityOff
+                    // No picture: the middle says what it is, so no badge is needed.
+                    badge -> mediaTypeIcon(p)
                     p.type == PostType.LINK -> Icons.Rounded.Link
                     else -> Icons.Rounded.Image
                 },
@@ -746,7 +752,64 @@ private fun Thumb(p: Post, a: PostActions, s: Settings, size: Dp) {
                 tint = cs.onSurfaceVariant,
             )
         }
-        if (p.type == PostType.VIDEO) Icon(Icons.Rounded.PlayCircleFilled, null, Modifier.size(26.dp), tint = Color.White)
+        if (badge) {
+            // On the picture, or on a blurred one's cover: the kind of post isn't a spoiler.
+            if ((url != null) || blur) MediaTypeBadge(p, Modifier.align(Alignment.BottomEnd))
+        } else if (p.type == PostType.VIDEO) {
+            Icon(Icons.Rounded.PlayCircleFilled, null, Modifier.size(26.dp), tint = Color.White)
+        }
+    }
+}
+
+private fun mediaTypeIcon(p: Post): ImageVector = when (p.type) {
+    PostType.VIDEO -> Icons.Rounded.PlayArrow
+    PostType.GIF -> Icons.Rounded.Gif
+    PostType.GALLERY -> Icons.Rounded.Collections
+    PostType.LINK -> Icons.Rounded.Link
+    PostType.IMAGE, PostType.SELF -> Icons.Rounded.Image
+}
+
+/**
+ * Draws a badge glyph at [draw] in a [width] × 12 dp slot, centred: the badge keeps the others'
+ * height, and only the glyph's empty margins spill past it.
+ */
+private fun glyphSlot(draw: Dp, width: Dp) = Modifier.layout { measurable, _ ->
+    val glyph = measurable.measure(Constraints.fixed(draw.roundToPx(), draw.roundToPx()))
+    val w = width.roundToPx()
+    val h = 12.dp.roundToPx()
+    layout(w, h) { glyph.place((w - glyph.width) / 2, (h - glyph.height) / 2) }
+}
+
+/** The GIF glyph's letters fill only rows 9–15 of its 24: at 12 dp they'd be 3 dp tall. */
+private val GifGlyphSize = glyphSlot(24.dp, 16.dp)
+
+/** The play triangle (rows 6–18 of 24) looks small beside the fuller glyphs at 12 dp. */
+private val PlayGlyphSize = glyphSlot(16.dp, 12.dp)
+
+/**
+ * A thumbnail's kind, tucked into its bottom corner (Dense cards): ▶ a video, GIF, a
+ * gallery's stack and count, a photo's picture, a link's chain. The thumbnail's own corner
+ * rounds the tab's outer one; only the corner facing the picture is set here.
+ */
+@Composable
+private fun MediaTypeBadge(p: Post, modifier: Modifier) {
+    val count = p.gallery.size.takeIf { p.type == PostType.GALLERY && it > 0 }
+    Row(
+        modifier
+            .background(Color.Black.copy(alpha = 0.54f), RoundedCornerShape(topStart = 10.dp))
+            .padding(start = 6.dp, top = 3.dp, end = 7.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val glyphSize = when (p.type) {
+            PostType.GIF -> GifGlyphSize
+            PostType.VIDEO -> PlayGlyphSize
+            else -> Modifier.size(12.dp)
+        }
+        Icon(mediaTypeIcon(p), null, glyphSize, tint = Color.White)
+        if (count != null) {
+            Spacer(Modifier.width(3.dp))
+            Text("$count", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
+        }
     }
 }
 
@@ -2243,7 +2306,7 @@ private fun DenseCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow:
         // The thumbnail is centred on the card's height; the text keeps to the top.
         Row(Modifier.padding(start = if (left) 14.dp else 16.dp, top = 12.dp, end = if (thumb && !left) 14.dp else 16.dp, bottom = 12.dp)) {
             if (left) {
-                Box(Modifier.align(Alignment.CenterVertically)) { Thumb(p, a, s, DenseThumb) }
+                Box(Modifier.align(Alignment.CenterVertically)) { Thumb(p, a, s, DenseThumb, badge = true) }
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -2259,7 +2322,7 @@ private fun DenseCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow:
             }
             if (thumb && !left) {
                 Spacer(Modifier.width(12.dp))
-                Box(Modifier.align(Alignment.CenterVertically)) { Thumb(p, a, s, DenseThumb) }
+                Box(Modifier.align(Alignment.CenterVertically)) { Thumb(p, a, s, DenseThumb, badge = true) }
             }
         }
     }
