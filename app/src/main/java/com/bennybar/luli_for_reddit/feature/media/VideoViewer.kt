@@ -38,6 +38,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -116,6 +117,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -212,6 +214,16 @@ internal fun videoTime(ms: Long): String {
 private const val MAX_VIDEO_ZOOM = 5f
 internal const val DOUBLE_TAP_ZOOM = 2.5f
 
+/** How long the unmute button stays up once a muted clip starts playing. */
+internal const val UNMUTE_HINT_MS = 5000L
+
+/**
+ * Settings › Open videos muted: whether a clip offers its sound with the big unmute button.
+ * Only while it's muted, and only when there's sound to give: a GIF or a clip without an
+ * audio track has none.
+ */
+internal fun offersUnmute(muted: Boolean, gif: Boolean, hasAudio: Boolean): Boolean = muted && !gif && hasAudio
+
 /** Keeps a zoomed video covering the screen: it pans at most to its edges. */
 internal fun clampPan(pan: Offset, zoom: Float, width: Float, height: Float): Offset {
     val maxX = width * (zoom - 1f) / 2f
@@ -262,10 +274,16 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
         }
     }
     var muted by remember { mutableStateOf(app.settings.value.viewerMuted) }
+    // The big unmute button over a muted clip, for its first 5 s of playing: once per open.
+    var hasAudio by remember { mutableStateOf(false) }
+    var unmuteHint by remember { mutableStateOf(false) }
+    var unmuteOffered by remember { mutableStateOf(false) }
     // Muted, it gives up audio focus too, so the user's music keeps playing.
     LaunchedEffect(muted) {
         player.volume = if (muted) 0f else 1f
         player.setAudioAttributes(player.audioAttributes, !muted && !route.gif)
+        // Unmuted from the bar's speaker instead: the button has done its job.
+        if (!muted) unmuteHint = false
     }
     // Playback speed (#260): each video starts at 1×.
     var speed by remember { mutableFloatStateOf(1f) }
@@ -310,6 +328,10 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                hasAudio = tracks.containsType(C.TRACK_TYPE_AUDIO)
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -397,6 +419,21 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
         if (controls && playing && !speedMenu) {
             delay(3000)
             controls = false
+        }
+    }
+
+    // It comes up when the clip first plays, so a slow load doesn't eat its 5 s; the hiding
+    // is its own effect, so a pause or a rebuffer doesn't restart or cancel the count.
+    LaunchedEffect(playing, hasAudio) {
+        if (!unmuteOffered && playing && offersUnmute(muted, route.gif, hasAudio)) {
+            unmuteOffered = true
+            unmuteHint = true
+        }
+    }
+    LaunchedEffect(unmuteHint) {
+        if (unmuteHint) {
+            delay(UNMUTE_HINT_MS)
+            unmuteHint = false
         }
     }
 
@@ -662,6 +699,36 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                         speedAndMute()
                     }
                 }
+            }
+        }
+
+        // Settings › Open videos muted: a big unmute button just above the progress bar (where
+        // it sits in either controls layout), with the controls up or not. A tap gives the
+        // sound and starts the clip over, so nothing it said is missed. It fades out during a
+        // swipe to close, as the controls do.
+        val unmuteAlpha by animateFloatAsState(if (unmuteHint && err == null && !dragging) 1f else 0f, tween(150), label = "unmuteHint")
+        if (unmuteAlpha > 0.01f) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    // The bar's top, plus 16 dp: under it the play row (bottom layout), or
+                    // just the row's 28 dp inset (classic).
+                    .padding(bottom = if (bottomControls) 100.dp else 72.dp)
+                    .graphicsLayer { alpha = unmuteAlpha * progress() }
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.2f))
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                    .clickable(enabled = unmuteHint) {
+                        muted = false
+                        unmuteHint = false
+                        player.seekTo(0)
+                        player.play()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeOff, "Unmute", Modifier.size(28.dp), tint = Color.White)
             }
         }
 
