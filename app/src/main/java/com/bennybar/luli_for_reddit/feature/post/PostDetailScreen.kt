@@ -2070,7 +2070,19 @@ private fun CommentTile(
                 ScaledText(TextKind.COMMENT) {
                     Text(
                         snippet.media?.label ?: snippet.text,
-                        Modifier.padding(start = 40.dp, end = 12.dp, bottom = 8.dp),
+                        // It sits where the text was, so the tap that collapsed it, again, expands it.
+                        Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                indication = null,
+                                interactionSource = null,
+                                onClick = toggle,
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    toggle()
+                                },
+                            )
+                            .padding(start = 40.dp, end = 12.dp, bottom = 8.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
@@ -2647,8 +2659,20 @@ private fun CalmCommentRow(
                 // Pictures, GIFs and videos read as their icon and word, not their link (#377), as in the Inbox.
                 val snippet = remember(comment.body) { InboxSnippet.of(comment.body) }
                 val media = snippet.media
+                // It sits where the text was, so the tap that collapsed it, again, expands it.
+                val expandTap = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        indication = null,
+                        interactionSource = null,
+                        onClick = toggle,
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            toggle()
+                        },
+                    )
                 if (media != null) {
-                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(expandTap.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(media.icon, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
                         ScaledText(TextKind.COMMENT) { Text(media.label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = cs.onSurfaceVariant) }
@@ -2658,7 +2682,7 @@ private fun CalmCommentRow(
                     ScaledText(TextKind.COMMENT) {
                         Text(
                             snippet.text,
-                            Modifier.padding(top = 4.dp),
+                            expandTap.padding(top = 4.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
